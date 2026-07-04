@@ -57,7 +57,8 @@ fun AppNavigation() {
         navigation(startDestination = "login", route = "auth") {
             composable("login") {
                 LoginScreen(
-                    onSubmit           = sessionVm::login,
+                    onSubmit = sessionVm::login,
+                    onGoogleLogin = sessionVm::loginWithGoogle,
                     onRegisterNavigate = { rootNavController.navigate("register") }
                 )
             }
