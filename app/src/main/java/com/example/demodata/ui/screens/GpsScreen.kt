@@ -3,108 +3,130 @@ package com.example.demodata.ui.screens
 import android.Manifest
 import android.content.Intent
 import android.os.Build
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.demodata.services.GpsCaptureService
-import com.example.demodata.ui.viewmodel.ComparativeGpsRecord
-import com.example.demodata.ui.viewmodel.GpsViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
+import com.example.demodata.DemoDataApp
+import com.example.demodata.services.GpsCaptureService
+import com.example.demodata.ui.viewmodel.GpsViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import androidx.compose.ui.graphics.Color
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
-fun GpsScreen(
-    gpsViewModel: GpsViewModel
-) {
+fun GpsScreen() {
     val context = LocalContext.current
-    var capturando by remember { mutableStateOf(false) }
-
-    val googlePoints by gpsViewModel.googlePoints.collectAsStateWithLifecycle()
-    val sensorsPoints by gpsViewModel.sensorsPoints.collectAsStateWithLifecycle()
-    val history by gpsViewModel.comparativeHistory.collectAsStateWithLifecycle()
-
-    val permisos = listOf(
-        Manifest.permission.ACCESS_FINE_LOCATION,
-        Manifest.permission.ACCESS_COARSE_LOCATION
+    val app = context.applicationContext as DemoDataApp
+    val vm: GpsViewModel = viewModel(
+        factory = GpsViewModel.Factory(app.gpsRepository)
     )
 
-    val estadoPermisos = rememberMultiplePermissionsState(permisos)
+    val googlePoints by vm.googlePoints.collectAsStateWithLifecycle()
+    val sensorsPoints by vm.sensorsPoints.collectAsStateWithLifecycle()
+    val history by vm.comparativeHistory.collectAsStateWithLifecycle()
+
+    var capturando by remember { mutableStateOf(false) }
+
+    // Permisos necesarios
+    val permisos = buildList {
+        add(Manifest.permission.ACCESS_FINE_LOCATION)
+        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    val estadoPermisos = rememberMultiplePermissionsState(permissions = permisos)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
     ) {
-
         Text(
-            text = "GNSS Tracking",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.primary
+            "GNSS Tracking",
+            style = MaterialTheme.typography.headlineSmall
         )
-
         Text(
-            text = "Monitoreo de ubicación en tiempo real",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.secondary
+            "Captura simultánea Google FLP + sensores crudos cada 10 s",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-
         Spacer(modifier = Modifier.height(16.dp))
 
         if (!estadoPermisos.allPermissionsGranted) {
             Card(
+                modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer
                 )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Se necesitan permisos de ubicación.")
+                    Text(
+                        "Se requieren permisos de ubicación y notificaciones.",
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     Button(
-                        onClick = {
-                            estadoPermisos.launchMultiplePermissionRequest()
-                        }
+                        onClick = { estadoPermisos.launchMultiplePermissionRequest() }
                     ) {
                         Text("Conceder permisos")
                     }
                 }
             }
-            return
+            return@Column
         }
 
+        // Botón de captura
         Button(
             onClick = {
                 val intent = Intent(context, GpsCaptureService::class.java)
-
                 if (!capturando) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         context.startForegroundService(intent)
                     } else {
                         context.startService(intent)
                     }
-                    capturando = true
                 } else {
                     context.stopService(intent)
-                    capturando = false
                 }
+                capturando = !capturando
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(45.dp),
-            shape = MaterialTheme.shapes.large,
+                .height(56.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (capturando)
                     MaterialTheme.colorScheme.error
@@ -113,150 +135,204 @@ fun GpsScreen(
             )
         ) {
             Icon(
-                imageVector = if (capturando) Icons.Default.Stop else Icons.Default.PlayArrow,
+                if (capturando) Icons.Default.Stop else Icons.Default.PlayArrow,
                 contentDescription = null
             )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
-                if (capturando)
-                    "Detener captura"
-                else
-                    "Capturar coordenada (cada 10 segundos)"
+                if (capturando) "Detener captura"
+                else "Capturar coordenada (cada 10 s)"
             )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        // Contadores en vivo
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            CounterCard(
-                title = "Google FLP",
-                count = googlePoints.size,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f)
-            )
-
-            CounterCard(
-                title = "Sensor GNSS",
-                count = sensorsPoints.size,
-                color = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.weight(1f)
-            )
+            Card(
+                modifier = Modifier.weight(1f),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        "Google FLP",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        "${googlePoints.size}",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        "registros",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+            Card(
+                modifier = Modifier.weight(1f),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        "Sensores GNSS",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Text(
+                        "${sensorsPoints.size}",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Text(
+                        "registros",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-
         Text(
-            text = "Historial corporativo (sincronizado)",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
+            "Historial Comparativo (Sincronizado)",
+            style = MaterialTheme.typography.titleSmall
         )
-
         Spacer(modifier = Modifier.height(8.dp))
 
+        val dateFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+
         LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(
-                items = history,
-                key = { it.timestamp }
-            ) { record ->
-                ComparativeCaptureCard(record)
+            items(items = history, key = { it.timestamp }) { record ->
+                ComparativeCaptureCard(record, dateFormat)
             }
         }
     }
 }
 
 @Composable
-private fun CounterCard(
-    title: String,
-    count: Int,
-    color: Color,
-    modifier: Modifier = Modifier
+private fun ComparativeCaptureCard(
+    record: com.example.demodata.ui.viewmodel.ComparativeGpsRecord,
+    dateFormat: SimpleDateFormat
 ) {
     Card(
-        modifier = modifier,
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = color.copy(alpha = 0.12f)
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = color
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = "$count registros",
-                style = MaterialTheme.typography.bodyLarge
-            )
-        }
-    }
-}
-
-@Composable
-private fun ComparativeCaptureCard(
-    record: ComparativeGpsRecord
-) {
-    val dateFormat = remember {
-        SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth()
-    ) {
         Column(modifier = Modifier.padding(12.dp)) {
-
-            Text(
-                text = "Instante: ${dateFormat.format(Date(record.timestamp))}",
-                style = MaterialTheme.typography.titleSmall
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
+            // Header: Hora de captura (común para ambos)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("GOOGLE FLP", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = "Instante: ${dateFormat.format(Date(record.timestamp))}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "ID: ${record.timestamp % 10000}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
 
-                    if (record.google?.latitude == null) {
-                        Text(
-                            "SIN SEÑAL",
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    } else {
-                        Text("Lat: ${record.google.latitude}")
-                        Text("Lon: ${record.google.longitude}")
-                        Text("Acc: ±${record.google.accuracy} m")
-                    }
+            Spacer(modifier = Modifier.height(8.dp))
+            androidx.compose.material3.HorizontalDivider(
+                modifier = Modifier.fillMaxWidth(),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                // Columna Google
+                Column(modifier = Modifier.weight(1f)) {
+                    val gHasSignal = record.google?.latitude != null
+                    Text(
+                        "GOOGLE FLP",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (gHasSignal) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                    record.google?.let { g ->
+                        if (gHasSignal) {
+                            Text(
+                                String.format(Locale.US, "%.5f\n%.5f", g.latitude!!, g.longitude!!),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            Text(
+                                "Acc: ±${g.accuracy?.toInt() ?: "—"}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        } else {
+                            Text(
+                                "SIN SEÑAL",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            )
+                        }
+                    } ?: Text("—", style = MaterialTheme.typography.bodySmall)
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("SENSOR GNSS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+                androidx.compose.material3.VerticalDivider(
+                    modifier = Modifier.height(44.dp).padding(horizontal = 8.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
 
-                    if (record.sensors?.latitude == null) {
-                        Text(
-                            "SIN SEÑAL",
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    } else {
-                        Text("Lat: ${record.sensors.latitude}")
-                        Text("Lon: ${record.sensors.longitude}")
-                        Text("Alt: ${record.sensors.altitude ?: "N/A"}")
-                    }
+                // Columna Sensor
+                Column(modifier = Modifier.weight(1f)) {
+                    val hasSignal = record.sensors?.latitude != null
+                    Text(
+                        "SENSOR GNSS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasSignal) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                    )
+                    record.sensors?.let { s ->
+                        if (hasSignal) {
+                            Text(
+                                String.format(Locale.US, "%.5f\n%.5f", s.latitude!!, s.longitude!!),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            Text(
+                                "Alt: ${s.altitude?.toInt() ?: "—"}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        } else {
+                            Text(
+                                "SIN SEÑAL",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            )
+                            Text(
+                                "Indoors",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    } ?: Text("—", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

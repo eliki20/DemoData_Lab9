@@ -26,10 +26,9 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.example.demodata.data.remote.NetworkConstants
 import kotlinx.coroutines.launch
 
-
 @Composable
 fun LoginScreen(
-    onSubmit: (username: String, password: String, onResult: (Boolean, String?) -> Unit) -> Unit,
+    onSubmit: (username: String, password: String, onResult: (Boolean) -> Unit) -> Unit,
     onGoogleLogin: (token: String, onResult: (Boolean) -> Unit) -> Unit,
     onRegisterNavigate: () -> Unit
 ) {
@@ -66,13 +65,13 @@ fun LoginScreen(
                     val idToken = googleIdTokenCredential.idToken
 
                     verificando = true
-                     onGoogleLogin(idToken) { success ->
+                    onGoogleLogin(idToken) { success ->
                         verificando = false
                         if (!success) error = "Error al autenticar con Google"
-                     }
+                    }
                 }
             } catch (e: Exception) {
-            error = "Cancelado o error: ${e.message}"
+                error = "Cancelado o error: ${e.message}"
             }
         }
     }
@@ -134,9 +133,9 @@ fun LoginScreen(
             onClick = {
                 error = ""
                 verificando = true
-                onSubmit(usuario, password) { ok, message ->
+                onSubmit(usuario, password) { ok ->
                     verificando = false
-                    if (!ok) error = message ?: "Credenciales incorrectas. Revisa tu email y contraseña."
+                    if (!ok) error = "Credenciales incorrectas. Revisa tu email y contraseña."
                 }
             },
             enabled = !verificando && usuario.isNotBlank() && password.isNotBlank(),
@@ -166,6 +165,7 @@ fun LoginScreen(
         ) {
             Text("Continuar con Google")
         }
+
         Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedButton(

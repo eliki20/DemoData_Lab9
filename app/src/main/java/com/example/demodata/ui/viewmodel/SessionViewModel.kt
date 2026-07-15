@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 
 class SessionViewModel(
     private val sessionManager: SessionManager
@@ -29,13 +28,19 @@ class SessionViewModel(
         initialValue = null
     )
 
+    val userId = sessionManager.userId.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = null
+    )
+
     val isDarkMode = sessionManager.isDarkMode.stateIn(
         scope        = viewModelScope,
         started      = SharingStarted.Eagerly,
         initialValue = null
     )
 
-    fun login(email: String, password: String, onResult: (Boolean, String?) -> Unit) {
+    fun login(email: String, password: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             try {
                 val response = RetrofitClient.apiService.login(
@@ -50,30 +55,22 @@ class SessionViewModel(
                 if (response.isSuccessful && response.body() != null) {
 
                     val body = response.body()!!
-                    sessionManager.login(email, body.accessToken, body.refreshToken)
-                    onResult(true, null)
-
-                } else {
-
-                    val errorBody = response.errorBody()?.string()
-
-                    val errorMessage = try {
-                        if (errorBody.isNullOrEmpty()) {
-                            ErrorResponse("Sin respuesta del servidor")
-                        } else {
-                            Json.decodeFromString<ErrorResponse>(errorBody)
-                        }
-                    } catch (e: Exception) {
-                        ErrorResponse(
-                            detail = errorBody ?: "Error desconocido del servidor"
-                        )
+                    // Recuperamos el user_id de /me
+                    var finalUserId: String? = null
+                    val meResponse = RetrofitClient.apiService.me(
+                        NetworkConstants.PROJECT_SLUG,
+                        "Bearer ${body.accessToken}"
+                    )
+                    if (meResponse.isSuccessful) {
+                        finalUserId = meResponse.body()?.user?.userId
                     }
-
-                    onResult(false, errorMessage.detail)
+                    sessionManager.login(email, body.accessToken, body.refreshToken, finalUserId)
+                    onResult(true)
+                } else {
+                    onResult(false)
                 }
-
             } catch (e: Exception) {
-                onResult(false, "Error de conexión")
+                onResult(false)
             }
         }
     }
@@ -104,7 +101,22 @@ class SessionViewModel(
                 )
                 if (response.isSuccessful && response.body() != null) {
                     val body = response.body()!!
-                    sessionManager.login("Google User", body.accessToken, body.refreshToken)
+
+                    // Recuperamos el user_id y el email de /me
+                    var finalUserId: String? = null
+                    var finalEmail: String? = "Google User" // Valor por defecto
+
+                    val meResponse = RetrofitClient.apiService.me(
+                        NetworkConstants.PROJECT_SLUG,
+                        "Bearer ${body.accessToken}"
+                    )
+
+                    if (meResponse.isSuccessful) {
+                        val userData = meResponse.body()?.user
+                        finalUserId = userData?.userId
+                        finalEmail = userData?.email ?: "Google User"
+                    }
+                    sessionManager.login(finalEmail ?: "Google User", body.accessToken, body.refreshToken, finalUserId)
                     onResult(true)
                 } else {
                     onResult(false)

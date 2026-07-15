@@ -1,5 +1,7 @@
 package com.example.demodata.ui.navigation
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -10,7 +12,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -21,18 +22,15 @@ import androidx.navigation.compose.rememberNavController
 import com.example.demodata.DemoDataApp
 import com.example.demodata.ui.screens.*
 import com.example.demodata.ui.viewmodel.SessionViewModel
-import com.example.demodata.ui.viewmodel.GpsViewModel
 
+@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun AppNavigation() {
     val app = LocalContext.current.applicationContext as DemoDataApp
-
     val sessionVm: SessionViewModel = viewModel(
         factory = SessionViewModel.Factory(app.sessionManager)
     )
-    val gpsViewModel: GpsViewModel = viewModel(
-        factory = GpsViewModel.Factory(app.gpsRepository)
-    )
+
     val rootNavController = rememberNavController()
     val isLoggedIn by sessionVm.isLoggedIn.collectAsStateWithLifecycle()
 
@@ -57,7 +55,7 @@ fun AppNavigation() {
         navigation(startDestination = "login", route = "auth") {
             composable("login") {
                 LoginScreen(
-                    onSubmit = sessionVm::login,
+                    onSubmit           = sessionVm::login,
                     onGoogleLogin = sessionVm::loginWithGoogle,
                     onRegisterNavigate = { rootNavController.navigate("register") }
                 )
@@ -77,20 +75,15 @@ fun AppNavigation() {
 
         // ── Pantalla Principal ──
         composable("main") {
-            MainScaffold(
-                sessionVm = sessionVm,
-                gpsViewModel = gpsViewModel
-            )
+            MainScaffold(sessionVm)
         }
     }
 }
 
+@RequiresApi(Build.VERSION_CODES.O)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScaffold(
-    sessionVm: SessionViewModel,
-    gpsViewModel: GpsViewModel
-) {
+private fun MainScaffold(sessionVm: SessionViewModel) {
     val nav      = rememberNavController()
     var selected by remember { mutableIntStateOf(0) }
     val username by sessionVm.username.collectAsStateWithLifecycle()
@@ -131,7 +124,7 @@ private fun MainScaffold(
             startDestination = "gps",
             modifier         = Modifier.padding(padding)
         ) {
-            composable("gps")     { GpsScreen(gpsViewModel = gpsViewModel) }
+            composable("gps")     { GpsScreen() }
             composable("media")   { MediaScreen() }
             composable("audio")   { AudioScreen() }
             composable("profile") { ProfileScreen(onLogout = sessionVm::logout, username = username) }

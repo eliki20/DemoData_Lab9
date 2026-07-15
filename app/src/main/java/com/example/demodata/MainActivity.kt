@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
                 darkTheme = usarModoOscuro,
                 dynamicColor = false
             ){
-                    AppNavigation()
+                AppNavigation()
             }
         }
     }
